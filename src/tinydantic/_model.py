@@ -865,13 +865,17 @@ class TinydanticModel(BaseModel, metaclass=TinydanticModelMetaclass):
         check_config_ambiguity(cls)
         allowed = get_config_value(cls, "shadowed_fields", default=())
         shadowed: dict[str, str] = {}
+        # Class lookup also finds methods on the metaclass (e.g.
+        # type.mro) before falling back to the query builder.
+        metaclass: type = type(cls)
+        owners = cls.__mro__ + metaclass.__mro__
         for name in cls.model_fields:
             if name == "id" or name in allowed:
                 # id is tinydantic's own (Model.id builds a
                 # DocIdQuery); allowed names are the documented
                 # opt-out.
                 continue
-            for klass in cls.__mro__:
+            for klass in owners:
                 if name in vars(klass):
                     # A real class attribute wins over the
                     # metaclass __getattr__ that builds queries,

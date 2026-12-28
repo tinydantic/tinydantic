@@ -51,6 +51,19 @@ class TestDetection:
 
                 copy: str  # type: ignore[assignment]
 
+    def test_metaclass_method_collision(self, db: TinyDB):
+        """Inherited metaclass methods also mask field queries."""
+        with pytest.raises(ShadowedFieldError) as exc:
+
+            class Service(TinydanticModel, database=db):
+                """Test model."""
+
+                mro: str
+                register: str
+
+        assert "'mro' shadows type.mro" in str(exc.value)
+        assert "'register' shadows" in str(exc.value)
+
     def test_user_mixin_collision(self, db: TinyDB):
         """A field shadowing the user's own mixin method errors."""
 
