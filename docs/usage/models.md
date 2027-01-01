@@ -390,7 +390,7 @@ The `key=` contract:
 
 The rest of the single-field contract carries over unchanged: same write-path coverage, the same bypass on all five update verbs, same in-process check-then-write scope. Two more rules specific to declarations:
 
-- Constraints resolve like every other config key — nearest class in the MRO wins, so a subclass's `constraints=` **replaces** its parent's — and merge with `Unique()` markers. Exact duplicates (same field _set_, same `key` callable or both key-less) collapse to one; the same field set with _different_ keys is legal and every constraint must hold — declaring both `UniqueConstraint("v")` and `UniqueConstraint("v", key=str.casefold)` enforces exact **and** case-insensitive uniqueness.
+- Constraints resolve like every other config key — nearest class in the MRO wins, so a subclass's `constraints=` **replaces** its parent's — and merge with `Unique()` markers. Key-less constraints on the same field set collapse to one. With a `key`, only the same callable and the same fields in the same order collapse, because the callable receives values in field order. Every distinct constraint must hold — declaring both `UniqueConstraint("v")` and `UniqueConstraint("v", key=str.casefold)` enforces exact **and** case-insensitive uniqueness.
 - A constraint naming a non-field or `id` raises [ConstraintFieldError][tinydantic.ConstraintFieldError] at class definition (or `bind()`) time. Both would otherwise be silent: an unknown field reads as `None` in every body and never enforces, and `id` is never stored in the document body at all — ids are unique already.
 
 ## Where next
