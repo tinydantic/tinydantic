@@ -1304,17 +1304,10 @@ class TinydanticModel(BaseModel, metaclass=TinydanticModelMetaclass):
         Merges per-field [Unique][tinydantic.Unique] markers
         (collected at class definition) with the ``constraints``
         config key (resolved here, so late ``bind()`` works).
-        Constraints collapse to one when they name the same field
-        *set* and carry the same ``key`` callable (or are both
-        key-less); the same field set with different keys yields
-        distinct constraints that all enforce.
-
-        Field *order* is not part of that identity, even though a
-        ``key`` callable receives values in field order — so
-        ``UniqueConstraint("a", "b", key=f)`` swallows
-        ``UniqueConstraint("b", "a", key=f)`` although the two
-        compute different keys whenever ``f`` is order-sensitive.
-        Tracked in issue #142.
+        Key-less constraints collapse when they name the same field
+        set. A ``key`` callable receives positional arguments in
+        field order, so keyed constraints collapse only for the same
+        callable and the same ordered fields.
         """
         markers: tuple[UniqueConstraint, ...] = getattr(
             cls,
@@ -1325,11 +1318,12 @@ class TinydanticModel(BaseModel, metaclass=TinydanticModelMetaclass):
             get_config_value(cls, "constraints", default=()) or ()
         )
         merged: list[UniqueConstraint] = []
-        seen: set[tuple[frozenset[str], int | None]] = set()
+        seen: set[tuple[frozenset[str] | tuple[str, ...], int | None]] = set()
         for constraint in (*markers, *declared):
             identity = (
-                frozenset(constraint.fields),
-                None if constraint.key is None else id(constraint.key),
+                (frozenset(constraint.fields), None)
+                if constraint.key is None
+                else (constraint.fields, id(constraint.key))
             )
             if identity in seen:
                 continue

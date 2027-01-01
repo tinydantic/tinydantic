@@ -375,6 +375,33 @@ class TestCompositeEnforcement:
         with pytest.raises(UniqueConstraintError):
             M(v="a").insert()  # caught by the casefold constraint
 
+    def test_field_order_matters_for_key(self, db: TinyDB) -> None:
+        """The same callable can constrain either end of a pair."""
+
+        def first(left: int, _right: int) -> int:
+            """Compare only the first argument."""
+            return left
+
+        class Pair(
+            TinydanticModel,
+            database=db,
+            constraints=(
+                UniqueConstraint("a", "b", key=first),
+                UniqueConstraint("b", "a", key=first),
+            ),
+        ):
+            """Test model with two orders of the same keyed fields."""
+
+            a: int
+            b: int
+
+        Pair(a=1, b=2).insert()
+        with pytest.raises(UniqueConstraintError):
+            Pair(a=3, b=2).insert()
+        with pytest.raises(UniqueConstraintError):
+            Pair(a=1, b=4).insert()
+        Pair(a=2, b=1).insert()
+
     def test_field_order_dedupes(self, db: TinyDB) -> None:
         """('a','b') and ('b','a') key-less collapse to one.
 
