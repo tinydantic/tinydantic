@@ -462,11 +462,8 @@ class FindQuery(Generic[ModelT]):
         the two paths remove the same documents and return the
         same ids.
 
-        They differ in storage cost on an empty window: the
-        resolved-ids path returns ``[]`` without writing, while
-        the condition-only path reaches TinyDB's
-        ``Table.remove(cond=…)``, which writes the table back
-        whether or not anything matched. Tracked in issue #145.
+        Both paths return ``[]`` without a storage write when the
+        window is empty.
 
         Deleting the whole table via ``find()`` with no condition
         is legal (the spelling is explicit);

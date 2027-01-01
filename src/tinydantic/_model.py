@@ -2606,11 +2606,11 @@ class TinydanticModel(BaseModel, metaclass=TinydanticModelMetaclass):
         To assert a specific set of documents exists, use
         [remove_by_ids][tinydantic.TinydanticModel.remove_by_ids].
 
-        Conditions on ``Model.id`` are executed in one atomic
-        read-modify-write cycle (see ``_run_write_cycle``), with
-        the condition evaluated against
-        [Document][tinydb.table.Document] wrappers so it can read
-        ``doc_id``.
+        All conditions run in one atomic read-modify-write cycle
+        (see ``_run_write_cycle``). If nothing matches, the cycle
+        costs one read and zero writes. Only conditions on
+        ``Model.id`` need [Document][tinydb.table.Document] wrappers
+        to read ``doc_id``; other conditions see the raw bodies.
 
         Args:
             cond: The query condition selecting documents.
@@ -2637,25 +2637,23 @@ class TinydanticModel(BaseModel, metaclass=TinydanticModelMetaclass):
                 "use remove_by_ids()."
             )
             raise SelectorError(msg)
-        if has_id_condition(selector):
-            table = cls.get_table()
-            _cond = selector
+        table = cls.get_table()
+        needs_id = has_id_condition(selector)
 
-            def apply_remove(data: dict[int, Any]) -> list[int]:
-                """Pop documents matching the id condition."""
-                matched: list[int] = []
-                for target_id in list(data):
-                    doc = table.document_class(
-                        data[target_id],
-                        target_id,
-                    )
-                    if _cond(doc):
-                        matched.append(target_id)
-                        data.pop(target_id)
-                return matched
+        def apply_remove(data: dict[int, Any]) -> list[int]:
+            """Select matching ids before removing their bodies."""
+            matched: list[int] = []
+            for target_id, body in data.items():
+                doc = (
+                    table.document_class(body, target_id) if needs_id else body
+                )
+                if selector(doc):
+                    matched.append(target_id)
+            for target_id in matched:
+                del data[target_id]
+            return matched
 
-            return cls._run_write_cycle(apply_remove)
-        return cls.get_table().remove(cond=selector)
+        return cls._run_write_cycle(apply_remove)
 
     @classmethod
     def remove_by_ids(cls, doc_ids: Iterable[int]) -> list[int]:
