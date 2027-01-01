@@ -54,6 +54,36 @@ class TestRevisionField:
         stored = cast("Document", Book.get_table().get(doc_id=book.id))
         assert stored["revision_id"] == str(book.revision_id)
 
+    def test_unbind_keeps_revision_checks(self, db: TinyDB):
+        """Rebinding preserves tokens and stale-write checks."""
+
+        class Book(TinydanticModel, database=db, use_revision=True):
+            """Test model."""
+
+            title: str
+
+        stale = Book(title="First").insert()
+        assert stale.id is not None
+        Book.unbind()
+        Book.bind(database=db)
+        Book.update_by_ids({"title": "Second"}, [stale.id])
+        with pytest.raises(StaleDocumentError):
+            stale.save()
+        assert Book(title="Third").insert().revision_id is not None
+
+    def test_unbind_rejects_use_revision_before_changes(self, db: TinyDB):
+        """An invalid request leaves every binding intact."""
+
+        class Book(TinydanticModel, database=db, use_revision=True):
+            """Test model."""
+
+            title: str
+
+        with pytest.raises(ValueError, match="use_revision"):
+            Book.unbind("database", "use_revision")
+        assert Book.get_database() is db
+        assert Book(title="First").insert().revision_id is not None
+
     def test_token_round_trips_through_storage(self, db: TinyDB):
         """A reloaded instance holds the same UUID that was written."""
 

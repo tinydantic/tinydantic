@@ -164,7 +164,7 @@ Product(id=1, sku='ABC-123')
 
 ### Undo it with `unbind()`
 
-[unbind()][tinydantic.TinydanticModel.unbind] is the inverse, built for test fixtures that attach a database in setup and must detach it in teardown. Pass key names to remove specific settings, or nothing to remove everything this class set:
+[unbind()][tinydantic.TinydanticModel.unbind] is the inverse, built for test fixtures that attach a database in setup and must detach it in teardown. Pass key names to remove specific settings, or nothing to remove all settings this class set that `bind()` accepts. The class-only `use_revision` setting survives a database change. Explicitly passing `"use_revision"` raises `ValueError` before any setting changes.
 
 ```pycon
 >>> Product.unbind("database")

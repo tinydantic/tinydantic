@@ -96,6 +96,9 @@ _FIELD_ADAPTERS_ATTR = "__tinydantic_field_adapters__"
 # TinyDB document id, `revision_id` rotates on every write.
 _MANAGED_FIELDS = frozenset({"id", "revision_id"})
 
+# Only the settings accepted by bind() can be removed by unbind().
+_BINDABLE_KEYS = tuple(key for key in _CONFIG_KEYS if key != "use_revision")
+
 
 # Name of the per-class attribute caching unique field names
 # (computed once in __pydantic_init_subclass__).
@@ -1010,26 +1013,29 @@ class TinydanticModel(BaseModel, metaclass=TinydanticModelMetaclass):
 
         The inverse of [bind][tinydantic.TinydanticModel.bind],
         for test fixtures that attach a database in setup and must
-        detach it in teardown. With no arguments, every config key
-        this class set is removed; with key names, only those.
+        detach it in teardown. With no arguments, remove all keys
+        this class set that ``bind()`` accepts. Passing key names
+        removes only those keys. The class-only ``use_revision``
+        setting stays in effect across database changes.
         Only this class's own settings are removed — values
         inherited from base classes resurface, mirroring bind()'s
         rule that binding a subclass never affects its parents.
         Unbinding a key this class never set is a no-op.
 
         Args:
-            keys: Config key names to remove (see
-                [TinydanticConfig][tinydantic.TinydanticConfig]).
-                Empty means all of them.
+            keys: Config key names accepted by ``bind()``.
+                Empty means all of those keys.
 
         Raises:
-            ValueError: If a key name is not a tinydantic config
-                key.
+            ValueError: If a key is unknown or is ``use_revision``.
         """
-        unknown = [key for key in keys if key not in _CONFIG_KEYS]
+        if "use_revision" in keys:
+            msg = "use_revision can only be set at class definition"
+            raise ValueError(msg)
+        unknown = [key for key in keys if key not in _BINDABLE_KEYS]
         if unknown:
             names = ", ".join(repr(key) for key in sorted(unknown))
-            valid = ", ".join(repr(key) for key in _CONFIG_KEYS)
+            valid = ", ".join(repr(key) for key in _BINDABLE_KEYS)
             msg = (
                 f"unbind() got unknown config key(s) {names}; "
                 f"valid keys are {valid}"
@@ -1039,7 +1045,7 @@ class TinydanticModel(BaseModel, metaclass=TinydanticModelMetaclass):
             "TinydanticConfig",
             dict(cls.__dict__.get(CONFIG_ATTR, {})),
         )
-        for key in keys or _CONFIG_KEYS:
+        for key in keys or _BINDABLE_KEYS:
             config.pop(key, None)  # type: ignore[misc]
         setattr(cls, CONFIG_ATTR, config)
 
