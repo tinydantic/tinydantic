@@ -34,6 +34,7 @@ from tinydantic import (
     field,
     q,
 )
+from tinydantic.tinydb.middlewares import ProfilingMiddleware
 
 
 class User(TinydanticModel):
@@ -445,20 +446,6 @@ class TestReadTerminals:
         assert ids == [3, 1]
 
 
-class CountingStorage(MemoryStorage):
-    """MemoryStorage that counts write() calls."""
-
-    def __init__(self) -> None:
-        """Start with a zero write count."""
-        super().__init__()
-        self.write_count = 0
-
-    def write(self, data: dict) -> None:
-        """Record the write, then delegate."""
-        self.write_count += 1
-        super().write(data)
-
-
 class TestDelete:
     """delete() removes exactly the .all() set."""
 
@@ -489,21 +476,35 @@ class TestDelete:
         assert len(removed) == 5
         assert seeded.count() == 0
 
-    def test_empty_window_delete_writes_nothing(self) -> None:
-        """Zero matches: no-op, [] returned, zero writes."""
-        storage = CountingStorage()
-        counting_db = TinyDB(storage=lambda: storage)
+    def test_delete_storage_cost(self) -> None:
+        """One read for a miss, one read and one write for a hit."""
+        storage = ProfilingMiddleware(MemoryStorage)
+        counting_db = TinyDB(storage=storage)
 
         class Item(TinydanticModel, database=counting_db, table_name="items"):
             """Minimal model over the counting storage."""
 
             name: str
 
-        Item(name="only").insert()
-        writes_before = storage.write_count
-        result = Item.find(field(Item, "name") == "missing").limit(3).delete()
-        assert result == []
-        assert storage.write_count == writes_before
+        Item(name="kept").insert()
+        Item(name="removed").insert()
+        Item(name="removed").insert()
+        name = field(Item, "name")
+        missing = name == "missing"
+        storage.reset()
+        assert Item.find(missing).delete() == []
+        assert (storage.read_count, storage.write_count) == (1, 0)
+        storage.reset()
+        assert Item.remove(missing) == []
+        assert (storage.read_count, storage.write_count) == (1, 0)
+        storage.reset()
+        assert Item.find(missing).limit(3).delete() == []
+        assert storage.write_count == 0
+
+        storage.reset()
+        assert Item.find(name == "removed").delete() == [2, 3]
+        assert (storage.read_count, storage.write_count) == (1, 1)
+        assert [item.name for item in Item.all()] == ["kept"]
 
 
 class TestUpdate:
